@@ -115,7 +115,7 @@ def stage_assets(folder, version):
 def copy_notices(bundle):
     notices = bundle / 'licenses'
     notices.mkdir()
-    for name in ('LICENSE', 'LICENSE.custom-importer'):
+    for name in ('LICENSE', 'LICENSE.forza-painter', 'LICENSE.custom-importer'):
         shutil.copy2(ROOT / name, notices / name)
     shutil.copy2(ROOT / 'tuning_companion/ui/fonts/OFL.txt', notices / 'VT323-OFL.txt')
     shutil.copy2(ROOT / 'tuning_companion/data/LICENSE-fh6-tel.txt', notices / 'car-data-MIT.txt')

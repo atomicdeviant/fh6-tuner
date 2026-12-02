@@ -15,6 +15,7 @@ Share a short, redacted log excerpt or a cropped screenshot if it helps reproduc
 3. Run the relevant checks below. For a UI change, include a screenshot of the affected view using demo or synthetic data.
 4. Push the branch to your fork and open a pull request against APEX's `main`. Describe the change, link any related issue, and list what you verified.
 
+Changes to original APEX code are contributed under the [MIT License](LICENSE).
 Keep the existing third-party notices. Include code, artwork, and data you have permission to contribute.
 
 Git records the author email in each commit. Use your GitHub-provided no-reply address if you want to keep your email private. [GitHub commit email settings](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)

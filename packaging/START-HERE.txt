@@ -34,4 +34,6 @@ This package is unsigned. Windows may display a publisher/reputation prompt.
 Verify where the download came from and its supplied SHA-256 checksum.
 
 This portable edition uses the open-source VT323 font and a checkered-flag
-icon. Third-party notices are included in the licenses folder.
+icon. Original APEX code is available under the MIT License. The APEX name and
+logo are outside the scope of the code license. See the licenses folder for
+the APEX license and third-party notices.

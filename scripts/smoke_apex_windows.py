@@ -102,6 +102,9 @@ def main(argv=None):
         with zipfile.ZipFile(args.zip) as archive:
             assert archive.testzip() is None
             names = archive.namelist()
+            for notice in ('LICENSE', 'LICENSE.forza-painter', 'LICENSE.custom-importer',
+                           'car-data-MIT.txt', 'VT323-OFL.txt'):
+                assert f'APEX/licenses/{notice}' in names, notice
             forbidden = ('/runtime/', '/.venv/', '/pwa.json', '/profiles.json', '.woff2', 'startup.lock')
             assert not [name for name in names if any(part in name for part in forbidden)]
             assert all(not Path(name).is_absolute() and '..' not in Path(name).parts for name in names)

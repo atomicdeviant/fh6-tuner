@@ -116,8 +116,14 @@ These screenshots use APEX's built-in demos and original sample artwork.
 
 Report bugs and suggest improvements in GitHub Issues, or fork APEX and open a pull request. The [contribution guide](CONTRIBUTING.md) covers the workflow, local checks, and how to share diagnostics safely.
 
-## Third-party notices
+## License
 
-See [LICENSE](LICENSE) and [LICENSE.custom-importer](LICENSE.custom-importer)
-for inherited Painter code. The [car-data notice](tuning_companion/data/LICENSE-fh6-tel.txt)
-and [VT323 font license](tuning_companion/ui/fonts/OFL.txt) are bundled separately.
+Original APEX code and its documentation are available under the [MIT License](LICENSE).
+The APEX name and logo are outside the scope of the code license.
+
+### Third-party notices
+
+Inherited Painter code ships with the [Painter notice](LICENSE.forza-painter) and
+[custom importer notice](LICENSE.custom-importer). The
+[car-data notice](tuning_companion/data/LICENSE-fh6-tel.txt) and
+[VT323 font license](tuning_companion/ui/fonts/OFL.txt) cover those components.
