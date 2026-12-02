@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020602">
+  <title>Start APEX</title>
+  <link rel="icon" type="image/png" href="/icons/apex-mondwest-192.png">
+  <link rel="stylesheet" href="/pwa.css">
+  <script src="/offline.js" defer></script>
+</head>
+<body>
+  <main>
+    <img src="/icons/apex-mondwest-192.png" alt="" width="64" height="64">
+    <p class="eyebrow">APEX / LOCAL COMPANION</p>
+    <h1>Start APEX</h1>
+    <p>Start the local helper to connect telemetry and tuning.</p>
+    <p class="muted">Allow the Windows prompt if asked. APEX reconnects automatically.</p>
+    <div class="actions">
+      <a id="start-helper" class="button" href="apex-companion://start">Start APEX</a>
+      <button id="reconnect" class="secondary">Check connection</button>
+    </div>
+    <p id="reconnect-status" class="muted" role="status">Waiting for the local helper.</p>
+  </main>
+</body>
+</html>

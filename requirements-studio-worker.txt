@@ -1,0 +1,2 @@
+# Separate painter-worker dependencies; the tuning helper does not import these.
+psutil>=5.9.0

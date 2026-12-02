@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "reviewed": "2026-09-10",
+  "policy": "Static source-derived references and deterministic matching. No AI models, generated presets, external inference, or runtime web requests.",
+  "sources": {
+    "forzatune-fh6": {"author": "Anthony Curtis / ForzaTune", "title": "Forza tuning guide", "game": "FH6", "url": "https://forzatune.com/guide/the-fully-updated-forza-tuning-guide/"},
+    "forzatune-gearing": {"author": "ForzaTune", "title": "Gear tuning", "game": "FH5; direction reference only", "url": "https://forzatune.com/support/forza-horizon-5-gear-tuning/"},
+    "quicktune-dirt": {"author": "QuickTune", "title": "Dirt and cross-country tuning", "game": "FH5; direction reference only", "url": "https://forzaquicktune.com/tuning-guide/fh5/part4/"},
+    "rwd-drift-fh6": {"author": "JesusGodGod / Forza community", "title": "A guide to RWD drift tuning", "game": "FH6 / RWD", "url": "https://www.reddit.com/r/ForzaHorizon6/comments/1u2d7ag/a_guide_to_rwddrift_tuning/"},
+    "tested-drift": {"author": "Your tested drift notes", "title": "Tested drift guidance", "game": "User-tested AWD/RWD builds", "url": "/guidance/tested-drift"}
+  },
+  "modes": {
+    "road": {"title": "Road grip", "sources": ["forzatune-fh6","forzatune-gearing"], "rules": [
+      {"id": "road-pressure", "dial": "grip", "controls": ["tires.front", "tires.rear"], "source": "forzatune-fh6", "text": "Cold road-pressure reference: 27–32 psi. Tune axle balance after warming the tires.", "range": [27,32], "unit": "psi"},
+      {"id": "road-rotation", "dial": "rotation", "controls": ["arb.front"], "source": "forzatune-fh6", "text": "Front push in steady corners: test a softer front anti-roll bar."},
+      {"id": "road-stability", "dial": "stability", "controls": ["arb.rear"], "source": "forzatune-fh6", "text": "Rear slides in steady corners: test a softer rear anti-roll bar."}
+    ]},
+    "drift": {"title": "Controlled drift", "sources": ["tested-drift","rwd-drift-fh6"], "rules": [
+      {"id": "drift-limiter", "dial": "acceleration", "controls": ["gearing.final","gearing.gear1"], "source": "tested-drift", "text": "Repeated limiter hits: lengthen low gearing before adding more wheelspin.", "signal": "limiter"},
+      {"id": "drift-hold", "dial": "hold", "controls": ["gearing.gear2","gearing.gear3","differential.rear_acceleration"], "source": "tested-drift", "text": "A dying slide: test 2nd/3rd and rear throttle lock; preserve a working first gear.", "drivetrains": ["RWD","AWD"]},
+      {"id": "drift-rwd-lock", "dial": "hold", "controls": ["differential.rear_acceleration"], "source": "rwd-drift-fh6", "text": "RWD reference: 75–95% rear acceleration lock, adjusted by throttle behavior.", "range": [75,95], "unit": "%", "drivetrains": ["RWD"]},
+      {"id": "drift-breakaway", "dial": "burnout", "controls": ["tires.rear"], "source": "rwd-drift-fh6", "text": "For RWD, raise rear pressure to ease breakaway; lower it to recover grip.", "drivetrains": ["RWD"]}
+    ]},
+    "drag": {"title": "Launch and pull", "sources": ["forzatune-gearing"], "rules": [
+      {"id": "drag-ratio", "dial": "acceleration", "controls": ["gearing.final"], "source": "forzatune-gearing", "text": "Test a shorter final drive against 0–100 mph time. More shifts can erase the gain."},
+      {"id": "drag-band", "dial": "burnout", "controls": ["gearing.gear1"], "source": "forzatune-gearing", "text": "Keep launch revs in the power band; wheelspin alone does not prove a faster launch.", "signal": "wheelspin"}
+    ]},
+    "rally": {"title": "Mixed-surface grip", "sources": ["forzatune-fh6","quicktune-dirt","forzatune-gearing"], "rules": [
+      {"id": "rally-pressure", "dial": "grip", "controls": ["tires.front","tires.rear"], "source": "forzatune-fh6", "text": "Loose-surface pressure reference: 20–30 psi for compliance.", "range": [20,30], "unit": "psi"},
+      {"id": "rally-compliance", "dial": "comfort", "controls": ["springs.front_spring","springs.rear_spring","damping.front_bump","damping.rear_bump"], "source": "quicktune-dirt", "text": "Dirt setups need suspension compliance; tire and chassis type change the appropriate balance."},
+      {"id": "rally-travel", "dial": "support", "controls": ["springs.front_height","springs.rear_height"], "source": "quicktune-dirt", "text": "Allow travel for rough surfaces. Check ride-height limits in-game; APEX does not assume endpoints.", "signal": "bottoming", "manual": true}
+    ]},
+    "offroad": {"title": "Rough-ground control", "sources": ["forzatune-fh6","quicktune-dirt","forzatune-gearing"], "rules": [
+      {"id": "offroad-pressure", "dial": "grip", "controls": ["tires.front","tires.rear"], "source": "forzatune-fh6", "text": "Loose-surface pressure reference: 20–30 psi for compliance.", "range": [20,30], "unit": "psi"},
+      {"id": "offroad-bottoming", "dial": "support", "controls": ["springs.front_height","springs.rear_height"], "source": "forzatune-fh6", "text": "Near-full compression: check ride height before stiffening springs.", "signal": "bottoming", "manual": true},
+      {"id": "offroad-chassis", "dial": "comfort", "controls": ["springs.front_spring","springs.rear_spring"], "source": "quicktune-dirt", "text": "A converted road chassis needs its own off-road test; do not copy a rally car's spring values."}
+    ]},
+    "speed": {"title": "Top-speed balance", "sources": ["forzatune-gearing","forzatune-fh6"], "rules": [
+      {"id": "speed-ratio", "dial": "reach", "controls": ["gearing.final"], "source": "forzatune-gearing", "text": "Test a longer final drive until attainable top speed stops improving; engine power still limits speed."},
+      {"id": "speed-aero", "dial": "grip", "controls": ["aero.front","aero.rear"], "source": "forzatune-fh6", "text": "Extra downforce trades straight-line speed for high-speed grip. Test the balance on the same route."}
+    ]}
+  }
+}

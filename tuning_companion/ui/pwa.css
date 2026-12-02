@@ -1,0 +1,19 @@
+@font-face { font-family:VT323; src:url('/fonts/VT323-Regular.ttf') format('truetype'); font-display:swap; }
+
+:root { color-scheme:dark; --bg:#020602; --text:#a0ef78; --muted:#91c572; --line:#568545; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:24px/1.35 VT323,Consolas,monospace; min-height:100vh; display:grid; place-items:center; padding:24px; }
+body::after { content:''; position:fixed; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg,#00000038 0 1px,transparent 1px 3px); }
+main { width:min(100%,580px); border:1px solid var(--line); padding:32px; box-shadow:0 0 10px #83e95c22; }
+h1 { font:400 48px/1.1 "VT323",Georgia,serif; margin:12px 0; overflow-wrap:anywhere; }
+p { margin:16px 0; overflow-wrap:anywhere; }
+.eyebrow { letter-spacing:2px; }
+.muted { color:var(--muted); }
+strong { font-weight:normal; }
+.actions { display:flex; flex-wrap:wrap; gap:12px; }
+button,.button { display:inline-block; background:var(--text); color:var(--bg); border:1px solid var(--text); font:inherit; padding:10px 24px; cursor:pointer; text-decoration:none; text-align:center; }
+.secondary { background:transparent; color:var(--text); }
+#reconnect-status { min-height:2.7em; }
+button:disabled { opacity:.5; cursor:wait; }
+button:focus-visible,.button:focus-visible { outline:2px solid var(--text); outline-offset:4px; }
+@media(max-width:400px) { body { padding:16px; font-size:22px; } main { padding:20px; } }

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>APEX</title>
+  <meta name="theme-color" content="#020602">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/apex-mondwest-192.png">
+  <script src="/pwa.js" defer></script>
+  <link rel="preload" href="/fonts/VT323-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/drive.css"><script src="/drive.js" defer></script>
+</head>
+<body class="drive-app">
+  <main class="drive-shell">
+    <nav class="app-nav" aria-label="APEX navigation"><a class="brand" href="/" aria-label="APEX home"><img src="/icons/apex-mondwest.svg" width="44" height="44" alt=""><span>APEX</span></a><div class="nav-pages"><button id="nav-drive" class="quiet" aria-current="page" aria-controls="drive-view">Drive</button><button id="nav-cars" class="quiet" aria-controls="cars-view">My cars</button><a class="quiet" href="/studio">Studio</a><button id="nav-errors" class="quiet" aria-controls="errors-view">Errors</button></div></nav>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <section id="connection-details" class="panel connection-guide" aria-labelledby="connection-title" tabindex="-1" hidden>
+      <div class="connection-guide-heading">
+        <div>
+          <h2 id="connection-title">Connect Forza Horizon 6</h2>
+          <p>On the same PC as APEX, open <strong>Settings → HUD and Gameplay</strong> in Forza Horizon 6 and enter these values.</p>
+        </div>
+        <button id="close-connection-setup" class="quiet" aria-label="Close connection setup">Close</button>
+      </div>
+      <dl class="connection-values">
+        <div><dt>Data Out</dt><dd>On</dd></div>
+        <div><dt>Data Out IP Address</dt><dd>127.0.0.1</dd></div>
+        <div><dt>Data Out IP Port</dt><dd id="udp-port">5300</dd></div>
+      </dl>
+      <p><strong>Drive to connect.</strong> Leave the menus and drive for a few seconds. APEX should show <strong>Connected to FH6</strong>.</p>
+      <details class="connection-help">
+        <summary>Still waiting for FH6?</summary>
+        <p>Keep APEX open, check that the IP address and port match, and close any tool using the same port. Forza sends telemetry while you drive.</p>
+        <p><a href="https://support.forza.net/hc/en-us/articles/51744149102611-Forza-Horizon-6-Data-Out-Documentation" target="_blank" rel="noreferrer">Forza Data Out documentation ↗</a></p>
+      </details>
+    </section>
+    <div id="drive-view">
+    <section id="dashboard" class="dashboard" aria-label="Digital dashboard" data-source="standby">
+      <div class="dash-topline">
+        <div class="car-heading"><h1 id="car-name">Waiting for your car</h1></div>
+        <div class="dash-status">
+          <span id="connection" class="status waiting">Connecting</span>
+          <span id="dashboard-demo-label" class="status" hidden>Demo telemetry</span>
+          <button id="connection-toggle" class="quiet" aria-expanded="false" aria-controls="connection-details">Connection setup</button>
+          <details id="dashboard-options" class="dashboard-options">
+            <summary id="dashboard-options-toggle" aria-label="Dashboard options" aria-controls="dashboard-menu" title="Dashboard options"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="10" cy="16" r="1.5"/></svg></summary>
+            <div id="dashboard-menu" class="dashboard-menu" role="group" aria-label="Dashboard controls">
+              <button id="telemetry-toggle" class="quiet" aria-expanded="false" aria-controls="telemetry-details">More telemetry</button>
+              <button id="dash-demo" class="quiet" aria-pressed="false">Demo mode</button>
+              <button id="speed-unit-toggle" class="quiet" title="Switch MPH / KM/H. Data Out does not report your in-game unit preference.">Speed: MPH</button>
+              <button id="apply-speed" class="quiet" aria-pressed="true" title="Fast updates use short bursts, with individual clicks near the target. Switch off for precise clicks.">Fast updates</button>
+              <div class="menu-utilities">
+                <button id="install-app" class="quiet" hidden>Install APEX</button>
+                <button id="quit" class="quiet">Quit APEX</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="instrument-cluster" class="instrument-cluster">
+        <div class="tach-instrument"><div class="tach-label">RPM<span>X1000</span></div><div id="tach-bars" class="tach-bars" role="img" aria-label="Engine RPM unavailable"></div><div id="tach-scale" class="tach-scale" aria-hidden="true"></div></div>
+        <div class="speed-instrument"><div class="speed-line"><div id="speed-display" class="segment-readout speed-readout" role="img" aria-label="Speed unavailable"></div><span id="speed-unit">MPH</span></div><div id="gear-strip" class="gear-strip" role="img" aria-label="Gear unavailable"></div></div>
+        <div id="boost-instrument" class="boost-instrument" hidden>
+          <div class="instrument-label"><span>BOOST</span><span>PSI</span></div>
+          <div class="boost-face">
+            <svg viewBox="-28 -6 290 288" aria-hidden="true">
+              <g class="boost-housing"><path d="M66.36 231.88A108 108 0 0 1 112 26C155 26 184 40 242 48L229 104L218 101M237 48L224 102M109 249C160 235 194 207 212 165"/><circle cx="112" cy="134" r="63"/><path d="M108 90h8m-4-4v8M108 178h8m-4-4v8"/></g>
+              <g id="boost-segments"></g><g id="boost-scale" class="boost-scale"></g>
+            </svg>
+            <div id="boost-display" class="segment-readout" role="img" aria-label="Boost pressure unavailable"><span id="boost-sign" class="boost-sign" aria-hidden="true" hidden></span></div>
+          </div>
+        </div>
+        <div class="g-instrument"><div class="instrument-label"><span>G-FORCE</span><span id="g-total">···</span></div><svg id="g-circle" viewBox="0 0 160 145" role="img" aria-label="G-force unavailable"><g class="g-grid"><circle cx="80" cy="72" r="52"/><circle cx="80" cy="72" r="26"/><path d="M20 72h120M80 12v120"/></g><g class="g-labels"><text x="80" y="9" text-anchor="middle">ACCEL</text><text x="80" y="143" text-anchor="middle">BRAKE</text><text x="10" y="75">L</text><text x="143" y="75">R</text><text x="99" y="67">1</text><text x="125" y="67">2g</text></g><circle id="g-dot" cx="80" cy="72" r="4" hidden/></svg></div>
+        <div id="aux-instruments" class="aux-instruments">
+          <div class="aux-instrument"><div class="instrument-label"><span>POWER</span><span>HP</span></div><div id="power-display" class="segment-readout" role="img" aria-label="Power unavailable"></div></div>
+          <div class="aux-instrument"><div class="instrument-label"><span>TORQUE</span><span>LB·FT</span></div><div id="torque-display" class="segment-readout" role="img" aria-label="Torque unavailable"></div></div>
+          <div class="aux-instrument"><div class="instrument-label"><span>THROTTLE</span><span id="throttle-value">···</span></div><div id="throttle-meter" class="pedal-meter" aria-hidden="true"></div></div>
+          <div class="aux-instrument"><div class="instrument-label"><span>BRAKE</span><span id="brake-value">···</span></div><div id="brake-meter" class="pedal-meter" aria-hidden="true"></div></div>
+          <div class="aux-instrument"><div class="instrument-label"><span>E-BRAKE</span><span id="handbrake-value">···</span></div><div id="handbrake-meter" class="pedal-meter" aria-hidden="true"></div></div>
+        </div>
+      </div>
+      <div id="telemetry-details" class="telemetry-details" hidden>
+        <div class="wheel-readings"><table><caption>Tires & suspension</caption><thead><tr><th>Wheel</th><th>Temp °F</th><th>Slip ratio</th><th>Slip angle*</th><th>Travel %</th></tr></thead><tbody id="wheel-values"></tbody></table><p class="helper">*Normalized slip angle. Travel: 0% extended, 100% compressed.</p></div>
+        <dl id="extra-telemetry" class="extra-telemetry"></dl>
+      </div>
+    </section>
+    <div class="drive-grid">
+      <aside class="panel action-panel" aria-label="Record your build">
+        <h2>Setup</h2>
+        <p id="setup-car" class="setup-car">Waiting for your car</p>
+        <div class="setup-mod"><div class="setup-mod-meta"><strong id="setup-mod-version">Not recorded</strong><span id="setup-mod-label" class="helper" hidden></span></div><button id="open-saved-mods" class="quiet" aria-haspopup="dialog" aria-controls="saved-mods-dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V3m0 4h4M4 7a9 9 0 1 1-1 9M12 7v5l3 2"/></svg>Saved mods</button></div>
+        <div class="setup-sync"><span id="sync-status" class="helper" role="status">Waiting for your car</span><button id="check-drive" class="quiet" aria-label="Sync car and check drive" title="Sync car and check drive" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 14-2l1 6M4 12l1 6a8 8 0 0 0 14-2"/></svg></button></div>
+        <details id="drive-assessment" class="drive-assessment" hidden><summary id="drive-finding"></summary><p id="drive-evidence" class="helper"></p><button id="stage-drive-test" class="secondary" hidden>Stage gearing test</button></details>
+        <div class="capture-choices" role="group" aria-label="Choose what to capture">
+          <button id="capture-full" class="secondary" aria-haspopup="dialog" aria-controls="capture-overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 8h10v8H7zM10 11h4"/></svg><span>Run full capture</span></button>
+          <button id="capture-tune" class="secondary" aria-haspopup="dialog" aria-controls="capture-overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M7 3v6m10 0v6m-7 0v6"/></svg><span>Run tune capture</span></button>
+          <button id="capture-parts" class="secondary" aria-haspopup="dialog" aria-controls="capture-overlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10M8 5l9 4"/></svg><span>Run parts capture</span></button>
+        </div>
+        <div id="operation" class="operation" data-phase="idle" hidden><div class="operation-heading"><strong id="operation-title"></strong><span id="operation-count"></span></div><progress id="operation-bar" max="9" value="0" aria-label="Tuning tabs completed"></progress><p id="operation-status" role="status" aria-live="polite"></p><button id="stop" class="quiet" hidden>Stop now</button></div>
+        <p id="operation-error" class="operation-error" role="alert" hidden></p>
+      </aside>
+      <section id="feel-panel" class="panel feel-panel" aria-label="Mode and feel sliders" data-synced="false">
+        <div id="modes" class="mode-picker" role="group" aria-label="Driving mode"></div>
+        <div class="feel-heading"><h2>Driving feel</h2><button id="reset-dials" class="quiet" disabled>Reset</button></div>
+        <section id="improve" class="improve" aria-label="Improve your tune">
+          <div id="improve-controls" class="improve-controls"><select id="improve-problem" aria-label="What would you like to improve?" disabled></select></div>
+          <p id="improve-basis" class="helper" hidden></p>
+        </section>
+        <fieldset id="feel-controls" aria-label="Driving feel" disabled><div id="dials" class="dial-grid"></div></fieldset>
+      </section>
+    </div>
+    <details id="preview-details" class="panel preview-details" hidden><summary><span>Recorded settings</span><span id="preview-summary" class="helper"></span></summary><details class="capability-details"><summary>Available adjustments <span id="capability-count"></span></summary><div id="capabilities" class="capabilities"></div></details><div class="scan-table-wrap"><table class="scan-table"><thead><tr><th>Setting</th><th>Recorded</th><th>Current</th><th>Next</th></tr></thead><tbody id="settings-table"></tbody></table></div><div class="detail-actions"><button id="copy" class="quiet" disabled>Copy setup</button></div><div id="record-evidence" class="record-evidence"></div></details>
+    </div>
+    <section id="cars-view" class="panel my-cars" aria-labelledby="garage-title" hidden>
+      <div class="garage-heading"><h2 id="garage-title">My cars</h2><span id="garage-count" class="helper"></span></div>
+      <p id="garage-empty" class="helper">Record your first build to save its base map here.</p>
+      <p id="garage-error" class="operation-error" role="status" hidden></p>
+      <div id="garage-cars"></div>
+      <section id="garage-detail" class="garage-detail" hidden aria-labelledby="garage-tune-title">
+        <div class="garage-heading"><h3 id="garage-tune-title"></h3><button id="close-tune-detail" class="quiet icon-close" aria-label="Close tune details">×</button></div>
+        <p id="garage-tune-meta" class="helper"></p>
+        <div class="scan-table-wrap"><table class="scan-table"><thead><tr><th>Setting</th><th>Saved value</th></tr></thead><tbody id="garage-tune-values"></tbody></table></div>
+      </section>
+    </section>
+    <section id="errors-view" class="panel my-cars error-log" aria-labelledby="errors-title" hidden>
+      <div class="garage-heading"><h2 id="errors-title">Errors</h2><a id="errors-export" class="button-link" href="/api/errors/export.zip" download>Export all</a></div>
+      <p id="errors-status" class="helper" role="status"></p>
+      <p id="errors-empty" class="helper">No review stops recorded.</p>
+      <div id="errors-list"></div>
+    </section>
+  </main>
+  <section id="launch-bar" class="launch-bar" aria-label="Staged tune" hidden>
+    <div class="launch-inner">
+      <div class="launch-summary"><strong id="change-count" class="change-count" role="status"></strong><span id="launch-context" class="helper"></span><p id="preview-detail" hidden></p><div id="restore-selection" class="restore-selection" hidden><strong id="restore-label"></strong><button id="cancel-restore" class="quiet">Use feel sliders</button></div></div>
+      <button id="apply" class="primary action-button launch-button" title="Apply and verify settings in FH6" disabled><span>Launch tune</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+    </div>
+  </section>
+  <dialog id="saved-mods-dialog" class="capture-overlay" aria-labelledby="saved-mods-title">
+    <div class="capture-screen saved-mods-screen">
+      <button id="saved-mods-close" class="quiet capture-close" aria-label="Close saved mods">×</button>
+      <div class="capture-content">
+      <p id="saved-mods-car" class="capture-car"></p><h2 id="saved-mods-title">Saved mods</h2>
+      <p id="saved-mods-status" class="helper" role="status"></p>
+      <div id="saved-mods-list"></div><div id="saved-mods-base"></div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="capture-overlay" class="capture-overlay" aria-labelledby="capture-title" aria-describedby="capture-countdown capture-current capture-warning">
+    <div class="capture-screen">
+      <button id="capture-close" class="quiet capture-close" aria-label="Exit operation" title="Exit operation">×</button>
+      <div class="capture-content">
+      <p id="capture-car" class="capture-car"></p>
+      <h2 id="capture-title">Reading your build</h2>
+      <p id="capture-countdown" class="capture-countdown" hidden role="status" aria-live="polite" aria-atomic="true"><span id="capture-seconds">Starting in 5 seconds</span></p>
+      <p id="capture-current" role="status" aria-live="polite"></p>
+      <progress id="capture-progress" max="9" aria-label="Recording progress"></progress>
+      <p id="capture-count" class="helper"></p>
+      <p id="capture-warning"></p>
+      </div>
+      <div class="capture-actions"><button id="capture-start" class="primary" hidden>Start</button><button id="capture-continue" class="primary" hidden>Continue</button></div>
+    </div>
+  </dialog>
+</body>
+</html>
