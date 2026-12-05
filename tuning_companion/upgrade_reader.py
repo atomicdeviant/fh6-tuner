@@ -197,7 +197,47 @@ def empty_basket(pixels, size, part_layout=False):
     return True
 
 
-def read_upgrade(raw, box, basket_empty):
+def normalized_installed(raw, box, reread):
+    """Require one whole INSTALLED badge inside the native selection rectangle."""
+    width, height = raw["width"], raw["height"]
+    normalized = reread([0, 0, 1, 1], None)
+    if (normalized["width"], normalized["height"]) != (width, height):
+        return False
+    footer = clean(" ".join(text_in(normalized, (.035, .4, .91, .96))))
+    if re.search(r"\b(?:install|buy|purchase|remove)\b", footer):
+        return False
+    selected = text_in(normalized, (box[0], box[2], box[1], box[3]))
+    if any(clean(text) in ("not installed", "uninstalled", "owned") for text in selected):
+        return False
+
+    def badges(result):
+        return [word for line in result["lines"] if clean(line["text"]) == "installed"
+                for word in line["words"] if clean(word["text"]) == "installed"
+                and .045 <= word["x"] / width < .30 and .15 <= word["y"] / height < .59]
+
+    def inside(word):
+        return (box[0] < word["x"] / width < (word["x"] + word["w"]) / width < box[2]
+                and box[1] < word["y"] / height < (word["y"] + word["h"]) / height < box[3])
+
+    full = badges(normalized)
+    if full:
+        return len(full) == 1 and inside(full[0])
+    # A colored marker can interfere with full-frame OCR. Require two crop
+    # passes to read the same text inside the native highlight and agree on
+    # its location. A badge elsewhere or a purchase footer cannot reach here.
+    # The top of a part tile carries its badge. Lower labels can be tire sizes.
+    tile = [box[0], box[1], box[2] - box[0], (box[3] - box[1]) * .28]
+    matches = []
+    for preprocess in ("gray", "contrast"):
+        crop = reread(tile, preprocess)
+        found = badges(crop)
+        if (crop["width"], crop["height"]) != (width, height) or len(found) != 1 or not inside(found[0]):
+            return False
+        matches.append(found[0])
+    return all(abs(matches[0][key] - matches[1][key]) <= height * .005 for key in ("x", "y", "w", "h"))
+
+
+def read_upgrade(raw, box, basket_empty, reread_badge=None):
     width, height = raw["width"], raw["height"]
     if not raw.get('layout') and abs(width / height - 16 / 9) > .025:
         raise ControlError("Use a 16:9 game resolution for build recording.")
@@ -244,13 +284,19 @@ def read_upgrade(raw, box, basket_empty):
     if not hub and not (confirm_ok or install or "toggle" in footer):
         raise UpgradeFooterUnreadable()
     menu = confirm_ok and not install and "toggle" not in footer and not performance and not any("installed" in t or "owned" in t for t in marker_words)
+    selected_markers = text_in(raw, (box[0], box[2], box[1], box[3]))
+    selected_installed = any(clean(t) == "installed" for t in selected_markers)
+    contradictory = any(clean(t) in ("not installed", "uninstalled", "owned") for t in selected_markers)
+    recovered = (not hub and basket_empty is True and height > 1080 and reread_badge is not None
+                 and not install and not selected_installed and not contradictory and "owned" not in marker_words
+                 and bool(re.search(r"\btoggle\b", footer)) and normalized_installed(raw, box, reread_badge))
     if hub:
         if not all(t in clean(" ".join(text_in(raw, (.04, .235, .44, .85)))) for t in ("custom upgrade", "custom tuning", "auto upgrade")):
             raise ControlError("The upgrades hub is not recognized.")
         kind = "hub"
     elif menu:
         kind = "menu"
-    elif "toggle" in footer and (performance or any(t in ("installed", "owned") for t in marker_words)):
+    elif "toggle" in footer and (performance or recovered or any(t in ("installed", "owned") for t in marker_words)):
         kind = "part"
     else:
         raise ControlError("This upgrade layout is not supported yet. No part was selected.")
@@ -258,8 +304,7 @@ def read_upgrade(raw, box, basket_empty):
         raise ScreenUnreadable('The basket counters are unreadable. Keep the counter tiles visible, then Continue.', 'basket', raw)
     if not hub and basket_empty is False:
         raise ControlError("Empty the upgrade basket before recording the installed build.")
-    selected_markers = text_in(raw, (box[0], box[2], box[1], box[3]))
-    installed = kind == "part" and not install and any(clean(t) == "installed" for t in selected_markers)
+    installed = kind == "part" and not install and not contradictory and (selected_installed or recovered)
     stats = {}
     if installed:
         detail = {**raw, "lines": raw.get("detail_lines", raw["lines"])}

@@ -746,6 +746,27 @@ class GarageController(MacroController):
                     len(crop_names) == len(new_names) == 1 and not same_car_name(crop_names[0], new_names[0])):
                     raise ScreenUnreadable('The car header readings disagree. Keep the menu clear and still.', 'upgrade header', raw)
                 raw['identity_lines'] = recovered['lines']
+        if expected_name:
+            expected_pi = str(build["pi"])
+
+            def exact_header(reading):
+                found = [t for t in text_in(reading, (.075, .68, .025, .085)) if re.match(r"^\d{4}\s", t)]
+                numbers = [t for t in text_in(reading, (.045, .071, .025, .085)) if re.fullmatch(r"\d{3}", t)]
+                return len(found) == 1 and same_car_name(expected_name, found[0]) and numbers == [expected_pi]
+
+            identity = {**raw, "lines": raw.get("identity_lines", raw["lines"])}
+            if not exact_header(identity):
+                # A showroom reflection can obscure the year. Both larger
+                # crops must independently read the exact name and PI.
+                for target, preprocess in ((3960, None), (4320, "gray")):
+                    crop = self.ocr.read(path, region=[.035, .025, .65, .06],
+                                         scale=target / raw["height"], preprocess=preprocess)
+                    raw.setdefault("ocr_crops", []).append({"purpose": "verified upgrade header",
+                        "transform": crop["transform"], "lines": crop["lines"]})
+                    if not exact_header(crop):
+                        raise ScreenUnreadable("The upgrade header differs from the verified car. Keep it visible and still.",
+                                               "upgrade header", raw)
+                raw["identity_lines"] = crop["lines"]
         self.ocr.set_frame(self.game.pixels,self.game.size)
         self.ocr.recover_header_gaps(path,raw,max(8,raw['height']*.0174))
         hub = any(clean(t) == "upgrades" for t in text_in(raw, (.04, .30, .15, .20)))
@@ -774,15 +795,19 @@ class GarageController(MacroController):
             raw['basket'] = basket_status(self.game.pixels,self.game.size,raw['layout'],readings)
             basket = {'empty':True,'nonempty':False,'unreadable':None}[raw['basket']['state']]
         raw["controller_confirm_verified"] = controller_confirm_prompt(self.game.pixels, self.game.size, raw)
+
+        def read_badge(badge_region, preprocess):
+            return self.ocr.read(path, region=badge_region, scale=1080 / raw["height"], preprocess=preprocess)
+
         try:
-            page = read_upgrade(raw, box, basket)
+            page = read_upgrade(raw, box, basket, read_badge)
         except UpgradeFooterUnreadable:
             # Small key labels may be missed by full-frame OCR. Re-read only
             # the footer; an obscuring overlay must still stop the scan.
             raw["footer_lines"] = self.ocr.read(path, region=[.035, .90, .365, .065], scale=2)["lines"]
             raw["controller_confirm_verified"] = controller_confirm_prompt(self.game.pixels, self.game.size, raw)
             try:
-                page = read_upgrade(raw, box, basket)
+                page = read_upgrade(raw, box, basket, read_badge)
             except UpgradeFooterUnreadable:
                 crop = self.ocr.read(path,region=[.035,.90,.365,.065],scale=32/raw['layout']['text_height'],preprocess='contrast')
                 raw['footer_lines'].extend(crop['lines'])
@@ -793,12 +818,18 @@ class GarageController(MacroController):
                 raw['footer_lines'].extend(keycap['lines'])
                 raw['ocr_crops'].append({'purpose':'primary footer control','transform':keycap.get('transform'),'lines':keycap['lines']})
                 raw['controller_confirm_verified'] = controller_confirm_prompt(self.game.pixels,self.game.size,raw)
-                page = read_upgrade(raw,box,basket)
+                page = read_upgrade(raw,box,basket,read_badge)
         # Only enlarge a verified installed statistics view, not every menu.
         if page["installed"] and page["stats_mode"]:
             raw["detail_lines"] = self.ocr.read(path, region=[.05, .66, .242, .18], scale=2)["lines"]
-            page = read_upgrade(raw, box, basket)
+            page = read_upgrade(raw, box, basket, read_badge)
         self.game.guard(self.window)
+        if expected_name and not same_car_name(expected_name, page["car_name"]):
+            # The showroom background keeps moving. Retry the same screen
+            # without navigating when a fresh header disagrees with the
+            # settled car. Disagreement never authorizes a different name.
+            raise ScreenUnreadable("The upgrade header differs from the verified car. Keep it visible and still.",
+                                   "upgrade header", raw)
         self.last_image = path
         return page
 
