@@ -26,7 +26,7 @@ Open **Settings → HUD and Gameplay** in Forza Horizon 6 and configure Data Out
 | --- | --- |
 | Data Out | On |
 | Data Out IP Address | `127.0.0.1` |
-| Data Out IP Port | `5300` by default |
+| Data Out IP Port | `5301` by default. Match the actual port in Drive's Connection setup. |
 
 Return to free roam or a race and drive briefly. The game sends packets while
 you drive, and the dashboard uses them to identify your car and fill the live

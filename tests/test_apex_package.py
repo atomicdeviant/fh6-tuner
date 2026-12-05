@@ -20,14 +20,15 @@ class PackageTests(unittest.TestCase):
     def test_frozen_data_survives_replacing_or_moving_app_folder(self):
         with patch.object(sys, 'frozen', True, create=True), \
              patch.dict(app_runtime.os.environ, {'LOCALAPPDATA': 'C:/Users/Test/AppData/Local'}):
-            expected = Path('C:/Users/Test/AppData/Local/APEX')
+            expected = Path('C:/Users/Test/AppData/Local/APEX Invite Beta')
             self.assertEqual(app_runtime.default_data_dir(Path('old/download')), expected)
             self.assertEqual(app_runtime.default_data_dir(Path('new/download')), expected)
 
     def test_frozen_children_use_exe_roles_not_python_arguments(self):
         with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'executable', 'C:/Portable App/Apex.exe'):
             self.assertEqual(app_runtime.child_command('server'), ['C:/Portable App/Apex.exe', '--apex-server'])
-            self.assertEqual(app_runtime.child_command('studio-worker'), ['C:/Portable App/Apex.exe', '--apex-studio-worker'])
+            with self.assertRaisesRegex(ValueError, 'unavailable'):
+                app_runtime.child_command('studio-worker')
             self.assertEqual(app_runtime.child_environment()['PYINSTALLER_RESET_ENVIRONMENT'], '1')
         with self.assertRaises(ValueError):
             app_runtime.child_command('arbitrary-code')
@@ -61,6 +62,8 @@ class PackageTests(unittest.TestCase):
             self.assertFalse(list(folder.rglob('pwa.json')))
             self.assertFalse(list(folder.rglob('profiles.json')))
             self.assertFalse((folder / 'runtime').exists())
+            self.assertFalse(list(folder.rglob('windows_ocr.ps1')))
+            self.assertTrue((ui / 'manual.js').is_file())
             for source in ui.rglob('*'):
                 if source.suffix in ('.js', '.css', '.html', '.webmanifest'):
                     self.assertNotIn('PPMondwest-Regular.woff2', source.read_text(encoding='utf-8'))

@@ -8,10 +8,13 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import struct
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
+from urllib.error import HTTPError
 import uuid
 import zipfile
 
@@ -34,6 +37,40 @@ def post(url, path, payload):
         return json.loads(response.read())
 
 
+def state(url):
+    return json.loads(get(url + '/api/state'))
+
+
+def wait_for(check, seconds=8):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        result = check()
+        if result:
+            return result
+        time.sleep(.1)
+    raise AssertionError('Timed out waiting for packaged beta state')
+
+
+def expect_error(code, call, message):
+    try:
+        call()
+    except HTTPError as error:
+        assert error.code == code, error.code
+        assert message in json.loads(error.read())['error']
+    else:
+        raise AssertionError(f'Expected HTTP {code}: {message}')
+
+
+def send_telemetry(port):
+    packet = bytearray(323)
+    struct.pack_into('<iIfff', packet, 0, 1, 1, 7500, 900, 3800)
+    struct.pack_into('<5i', packet, 212, 1368, 1, 470, 1, 6)
+    struct.pack_into('<f', packet, 256, 21)
+    packet[319] = 3
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.sendto(packet, ('127.0.0.1', port))
+
+
 class ForeignApp(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -47,9 +84,10 @@ class ForeignApp(BaseHTTPRequestHandler):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('zip', type=Path)
+    parser.add_argument('--browser', type=Path, help='Headless Chromium executable for UI smoke')
+    parser.add_argument('--report', type=Path)
     args = parser.parse_args(argv)
-    workspace = ROOT / 'runtime' / ('APEX portable test ' + uuid.uuid4().hex[:8] + ' \u00fc')
-    workspace.mkdir(parents=True)
+    workspace = Path(tempfile.mkdtemp(prefix='APEX beta test \u00fc '))
     report = {'ok': False, 'archive': str(args.zip.resolve()),
               'sha256': hashlib.sha256(args.zip.read_bytes()).hexdigest(), 'checks': {}}
     env = {k: v for k, v in os.environ.items()
@@ -59,7 +97,8 @@ def main(argv=None):
     env['LOCALAPPDATA'] = str(workspace / 'User data')
     env['PYTHONNOUSERSITE'] = '1'
     assert shutil.which('python', path=env['PATH']) is None
-    data = Path(env['LOCALAPPDATA']) / 'APEX'
+    env['APEX_INVITE_BETA'] = '0'
+    data = Path(env['LOCALAPPDATA']) / 'APEX Invite Beta'
     endpoint_file = data / 'launcher/endpoint.json'
     exe = workspace / 'Extracted download/APEX/Apex.exe'
     current = None
@@ -69,17 +108,20 @@ def main(argv=None):
         udp.bind(('127.0.0.1', 0))
         udp_port = udp.getsockname()[1]
 
-    def run(*extra, timeout=40):
+    def run(*extra, timeout=40, expected=0):
         result = subprocess.run([str(exe), *map(str, extra)], cwd=workspace, env=env,
                                 timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW)
-        assert result.returncode == 0, f'Executable failed ({result.returncode}): {extra}'
+        assert result.returncode == expected, f'Executable failed ({result.returncode}): {extra}'
 
-    def start():
-        run('--helper-only', '--port', foreign.server_port, '--udp-port', udp_port)
+    def start(port=None):
+        overrides = ('--udp-port', port) if port is not None else ()
+        run('--helper-only', '--port', foreign.server_port, *overrides)
         endpoint = json.loads(endpoint_file.read_text())
         url = f"http://127.0.0.1:{endpoint['port']}"
         health = json.loads(get(url + '/api/health'))
         assert health['instance_id'] == endpoint['instance_id']
+        assert health['invite_beta'] is True
+        assert health['udp_port'] == (5301 if port is None else port)
         assert endpoint['port'] != foreign.server_port
         return url, endpoint
 
@@ -105,7 +147,9 @@ def main(argv=None):
             for notice in ('LICENSE', 'LICENSE.forza-painter', 'LICENSE.custom-importer',
                            'car-data-MIT.txt', 'VT323-OFL.txt'):
                 assert f'APEX/licenses/{notice}' in names, notice
-            forbidden = ('/runtime/', '/.venv/', '/pwa.json', '/profiles.json', '.woff2', 'startup.lock')
+            assert 'APEX/TESTER-GUIDE.md' in names
+            forbidden = ('/runtime/', '/.venv/', '/pwa.json', '/profiles.json', '.woff2', 'startup.lock',
+                         'windows_ocr.ps1', 'fh6_runner', '/fixtures/', 'apex_studio_worker', '/tests/')
             assert not [name for name in names if any(part in name for part in forbidden)]
             assert all(not Path(name).is_absolute() and '..' not in Path(name).parts for name in names)
             archive.extractall(exe.parents[1])
@@ -114,15 +158,27 @@ def main(argv=None):
             assert hashlib.sha256((exe.parent / name).read_bytes()).hexdigest() == digest, name
         report['checks']['archive_and_file_hashes'] = True
         probe = workspace / 'diagnostics.json'
-        run('--diagnose-package', probe, '--ocr', timeout=60)
+        run('--diagnose-package', probe)
         diagnostic = json.loads(probe.read_text())
-        assert diagnostic['ok'] and diagnostic['frozen']
+        assert diagnostic['ok'] and diagnostic['invite_beta']
         assert Path(diagnostic['data_dir']) == data
         report['diagnostics'] = diagnostic
         report['checks']['no_python_on_path'] = True
         current = start()
+        assert state(current[0])['udp_port'] == 5301
+        stop()
+        # Bind a disposable listener so the helper sees a deterministic UDP conflict.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as occupied:
+            occupied.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            occupied.bind(('127.0.0.1', 0))
+            current = start(occupied.getsockname()[1])
+            bound = wait_for(lambda: state(current[0]) if state(current[0])['status'] == 'error' else None)
+            assert 'restart APEX with --udp-port' in bound['error'], bound['error']
+            stop()
+        report['checks']['udp_default_override_and_bind_guidance'] = True
+        current = start(udp_port)
         url, initial = current
-        assert json.loads(get(url + '/api/state'))['profiles'] == {}
+        assert state(url)['profiles'] == {} and state(url)['status'] == 'waiting'
         assert get(f'http://127.0.0.1:{foreign.server_port}/') == b'Other app stays running'
         report['checks']['fresh_data_and_busy_port'] = True
         for path in ('/', '/studio', '/api/game-reference', '/api/config', '/api/studio/projects',
@@ -133,28 +189,59 @@ def main(argv=None):
         for path in re.findall(r"'(/[^']+)'", re.search(r'const ASSETS = \[(.*?)\];', sw, re.S).group(1)):
             assert get(url + path), path
         report['checks']['ui_studio_and_offline_assets'] = True
-        saved = post(url, '/api/profiles', {'signature': 'manual', 'profile': {
-            'name': 'Portable package test car', 'build_name': 'Saved package test'}})['id']
+        config = json.loads(get(url + '/api/config'))
+        assert config['invite_beta'] is True and config['default_udp_port'] == 5301
+        for path in ('/api/macro', '/api/recording', '/api/garage', '/api/errors', '/scans/sample.png',
+                     '/api/studio/launch'):
+            expect_error(403, lambda: get(url + path), 'unavailable')
+        for path in ('/api/macro/enable', '/api/macro/stage', '/api/macro/scan', '/api/macro/apply',
+                     '/api/macro/test', '/api/recording/restore', '/api/garage/save', '/api/drive-tune',
+                     '/api/improve', '/api/studio/launch', '/api/studio/launch/cancel'):
+            expect_error(403, lambda: post(url, path, {'enabled': True}), 'unavailable')
+        job = workspace / 'Rejected Studio job'
+        job.mkdir()
+        run('--apex-studio-worker', job, expected=2)
+        assert not list(job.iterdir())
+        report['checks']['automation_denied_with_valid_token_and_direct_startup'] = True
+        profile = dict(config['defaults'], name='Portable package test car', build_name='Saved package test',
+                       suspension='race', front_arb=True, differential=True)
+        manual = {'signature': 'manual', 'confirmed': True, 'profile': profile}
+        expect_error(400, lambda: post(url, '/api/tune', {**manual, 'confirmed': False}), 'confirm')
+        expect_error(403, lambda: post(url, '/api/tune', {**manual, 'signature': '1368:470:RWD:6'}), 'manual')
+        sheet = post(url, '/api/tune', manual)
+        assert sheet['style'] == 'road' and sheet['can_apply'] is False and 'tune_id' not in sheet
+        assert [page['title'] for page in sheet['sections']] == [
+            'Tires', 'Alignment', 'Anti-roll Bars', 'Springs', 'Damping', 'Differential']
+        assert 'psi' in sheet['text'] and 'LOCKED OR UNCONFIRMED' in sheet['text']
+        export = post(url, '/api/export', {'name': profile['name'], 'text': sheet['text']})
+        assert get(url + export['url']).decode('utf-8') == sheet['text']
+        saved = post(url, '/api/profiles', manual)['id']
+        report['checks']['confirmed_manual_road_sheet_save_and_text_export'] = True
         project = post(url, '/api/studio/save', {'project': {
             'schema': 1, 'name': 'Portable package project', 'car': '', 'width': 256, 'height': 256, 'layers': []}})['id']
-        assert start()[1] == initial
+        assert start(udp_port)[1] == initial
+        assert json.loads(get(url + '/api/studio/projects/' + project))['project']['name'] == 'Portable package project'
         report['checks']['warm_launch_reuses_helper'] = True
-        # Run the actual isolated worker, cancelled before discovery or any game access.
-        job = workspace / 'Cancelled Studio job'
-        job.mkdir()
-        (job / 'request.json').write_text(json.dumps({'template_count': 5}))
-        (job / 'cancel.request').touch()
-        run('--apex-studio-worker', job)
-        assert json.loads((job / 'status.json').read_text())['phase'] == 'cancelled'
-        report['checks']['studio_worker_dispatch_and_safe_cancel'] = True
+        if args.browser:
+            subprocess.run(['node', str(ROOT / 'tests/smoke_apex_beta_browser.cjs'), str(args.browser),
+                            url, str(udp_port), str(workspace)], check=True, timeout=65,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+            report['checks']['headless_drive_manual_studio_waiting_live_stale_demo'] = True
+        else:
+            send_telemetry(udp_port)
+            wait_for(lambda: state(url)['status'] == 'live')
+            assert state(url)['car']['car_id'] == 1368
+            wait_for(lambda: state(url)['status'] == 'disconnected')
+        report['checks']['waiting_live_stale_through_real_udp_receiver'] = True
         stop()
         # Moving the complete app simulates extracting an update into a different folder.
         moved = workspace / 'Moved app folder'
         exe.parent.rename(moved)
         exe = moved / 'Apex.exe'
-        current = start()
+        current = start(udp_port)
         assert current[1]['instance_id'] != initial['instance_id']
         assert saved in json.loads(get(current[0] + '/api/state'))['profiles']
+        assert get(current[0] + export['url']).decode('utf-8') == sheet['text']
         assert json.loads(get(current[0] + '/api/studio/projects/' + project))['project']['name'] == 'Portable package project'
         report['checks']['data_survives_app_move_and_restart'] = True
         report['ok'] = True
@@ -162,7 +249,7 @@ def main(argv=None):
         stop()
         foreign.shutdown()
         foreign.server_close()
-        destination = ROOT / 'runtime/apex-package-validation.json'
+        destination = args.report or workspace / 'apex-package-validation.json'
         destination.write_text(json.dumps(report, indent=2), encoding='utf-8')
         print(json.dumps({'ok': report['ok'], 'report': str(destination), 'test_folder': str(workspace),
                           'checks': report['checks']}, indent=2))
