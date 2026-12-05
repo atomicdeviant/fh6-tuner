@@ -13,9 +13,7 @@ import threading
 import time
 import zlib
 
-
-class ControlError(RuntimeError):
-    pass
+from .control_error import ControlError
 
 
 class FocusLost(ControlError):

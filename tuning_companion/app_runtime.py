@@ -14,9 +14,13 @@ def frozen():
     return bool(getattr(sys, 'frozen', False))
 
 
+def invite_beta():
+    return frozen()
+
+
 def default_data_dir(root=RESOURCE_ROOT):
-    if frozen():
-        return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'APEX'
+    if invite_beta():
+        return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData/Local') / 'APEX Invite Beta'
     return Path(root) / 'runtime/tuning-companion'
 
 
@@ -24,6 +28,8 @@ def child_command(role, root=RESOURCE_ROOT):
     if role not in ('server', 'studio-worker'):
         raise ValueError('Unknown APEX process role')
     if frozen():
+        if role != 'server':
+            raise ValueError('Live Studio is unavailable in the APEX invite beta.')
         return [sys.executable, '--apex-' + role]
     if role == 'server':
         return [sys.executable, '-m', 'tuning_companion.server']

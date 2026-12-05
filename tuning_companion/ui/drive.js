@@ -188,7 +188,8 @@ function updateDashboardMotion(car, source, topRpm, reduced, now) {
 function renderDashboard() {
   if (!digitNodes.size) return;
   const now = performance.now(), live = dashboardLive(now);
-  if (live) dashDemo = false;
+  const freshCar = dashOnline && state?.car && ['live', 'paused'].includes(state.status) && state.age !== null && state.age <= 3;
+  if (freshCar) dashDemo = false;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wave = reduced ? .9 : .72 + Math.sin(performance.now() / 1800) * .24;
   const demo = dashDemo && !live && !stopped;
@@ -203,10 +204,9 @@ function renderDashboard() {
   const source = live ? 'live' : demo ? 'demo' : 'standby';
   $('dashboard').dataset.source = source;
   $('dashboard').setAttribute('aria-label', demo ? 'Dashboard preview' : 'Digital dashboard');
-  $('connection').hidden = demo;
-  $('dashboard-demo-label').hidden = !demo;
+  renderConnection(demo);
   $('dash-demo').setAttribute('aria-pressed', String(demo));
-  $('dash-demo').disabled = !!live;
+  $('dash-demo').disabled = !!freshCar;
   $('speed-unit').textContent = speedUnits[speedUnit].label;
   $('speed-unit-toggle').textContent = `Speed: ${speedUnits[speedUnit].label}`;
   const scaleKey = `${topRpm}:${redline}`;
@@ -907,6 +907,51 @@ async function cancelCapture() {
   catch (error) { cancelError = error.message; }
   finally { cancelPending = false; renderCaptureOverlay(); }
 }
+function renderConnection(demo) {
+  const car = state?.car;
+  const name = car?.catalog_name || car?.game_short_name || (car ? `Car #${car.car_id}` : '');
+  const fresh = dashOnline && car && ['live', 'paused'].includes(state.status) && state.age !== null && state.age <= 3;
+  let phase = 'waiting', label = 'Waiting for FH6', message = 'Drive in FH6 to send the first live data.';
+  if (stopped || (state && !dashOnline)) {
+    phase = 'disconnected'; label = 'APEX disconnected'; message = 'Open APEX to check the receiver.';
+  } else if (state?.status === 'error') {
+    phase = 'error'; label = 'Connection needs attention'; message = state.error || label;
+  } else if (fresh) {
+    phase = 'live'; label = 'Connected to FH6';
+    message = `${label} · ${name}${state.status === 'paused' ? ' (paused)' : ''}.`;
+  } else if (demo) {
+    phase = 'demo'; label = 'Demo preview'; message = 'Demo preview. Live connection is unverified.';
+  } else if (state?.status === 'disconnected' || car) {
+    phase = 'stale'; label = 'FH6 signal stale'; message = `Resume driving to refresh telemetry${name ? ` for ${name}` : ''}.`;
+  }
+  const status = $('connection'), result = $('connection-result');
+  status.dataset.state = result.dataset.state = phase;
+  status.className = `status ${phase}`;
+  if (status.textContent !== label) status.textContent = label;
+  if (result.textContent !== message) result.textContent = message;
+  $('udp-port').textContent = state?.udp_port ?? config?.default_udp_port ?? 'Checking…';
+  $('udp-host').textContent = state?.udp_host || '127.0.0.1';
+  if (config?.invite_beta) $('car-name').textContent = fresh ? name : demo ? 'Dashboard preview' : 'Waiting for your car';
+}
+
+function initConnectionGuide() {
+  const toggle = $('connection-toggle'), guide = $('connection-details');
+  const dismissal = 'apex.connection-guide-dismissed';
+  function show(open, focus = true) {
+    guide.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (!open) {
+      try { localStorage.setItem(dismissal, 'yes'); } catch {}
+    }
+    if (focus) (open ? guide : toggle).focus();
+  }
+  let firstRun = true;
+  try { firstRun = localStorage.getItem(dismissal) !== 'yes'; } catch {}
+  if (firstRun) show(true, false);
+  toggle.addEventListener('click', () => show(guide.hidden));
+  $('close-connection-setup').addEventListener('click', () => show(false));
+}
+
 function render() {
   if (!config || !macro || !state) return;
   const record = macro.recording, car = state.car, busy = macro.busy || starting;
@@ -922,12 +967,8 @@ function render() {
   $('improve-problem').disabled = busy || !acknowledged;
   $('improve-problem').value = improveProblem;
   renderImprove(acknowledged, busy);
-  const labels = {live: 'Connected to FH6', paused: 'FH6 is in menus', disconnected: 'Telemetry paused', waiting: 'Waiting for FH6', error: 'Connection needs attention'};
-  $('connection').textContent = labels[state.status] || state.status;
-  $('connection').className = `status ${state.status}`;
   $('car-name').textContent = recordMatches ? record.car_name : car?.catalog_name || car?.game_short_name || (car ? `Car #${car.car_id}` : 'Waiting for your car');
   renderDashboard();
-  $('udp-port').textContent = state.udp_port;
   $('apply-speed').disabled = busy;
   $('apply-speed').textContent = macro.fast_apply !== false ? 'Updates: Fast' : 'Updates: Precise';
   $('apply-speed').setAttribute('aria-pressed', String(macro.fast_apply !== false));
@@ -980,6 +1021,14 @@ function render() {
   renderCaptureOverlay();
 }
 async function refresh() {
+  if (config.invite_beta) {
+    state = await api('/api/state');
+    token = state.csrf_token;
+    dashLastSignal = performance.now(); dashOnline = true;
+    setManualProfiles(state.profiles);
+    renderDashboard();
+    return;
+  }
   [state, macro] = await Promise.all([api('/api/state'), api('/api/macro')]); token = state.csrf_token;
   dashLastSignal = performance.now(); dashOnline = true;
   await syncSavedCar();
@@ -1007,7 +1056,6 @@ async function poll() {
   catch {
     dashOnline = false;
     if (config && macro && state) render(); else renderDashboard();
-    $('connection').textContent = 'APEX disconnected'; $('connection').className = 'status disconnected';
     for (const key of Object.keys(captureModes)) $('capture-' + key).disabled = true;
     $('apply').disabled = true;
     $('improve-problem').disabled = true;
@@ -1038,6 +1086,14 @@ async function init() {
     if (dashboardOptions.open && event.relatedTarget && !dashboardOptions.contains(event.relatedTarget)) closeDashboardOptions();
   });
   config = await api('/api/config');
+  document.body.dataset.edition = config.invite_beta ? 'beta' : 'source';
+  initConnectionGuide();
+  $('quit').addEventListener('click', async () => { try { await api('/api/quit', {}); stopped = true; clearTimeout(timer); renderDashboard(); announce('APEX stopped. Use the launcher to start again.'); for (const el of document.querySelectorAll('button,input,fieldset')) el.disabled = true; } catch (error) { announce(error.message, true); } });
+  if (config.invite_beta) {
+    initManual(api, config.styles);
+    await refresh(); poll();
+    return;
+  }
   $('nav-drive').addEventListener('click',()=>showView('drive'));
   $('nav-cars').addEventListener('click',()=>{ showView('cars'); refreshGarage(); });
   $('nav-errors').addEventListener('click',()=>{ showView('errors'); refreshErrors(); });
@@ -1089,15 +1145,6 @@ async function init() {
     const text = `${tune.history_entry_id ? tune.label : config.drive_modes[mode].name} / ${tune.profile.name}\n${applied ? 'Verified applied values' : 'Requested values; FH6 may require the nearest available step'}\n\n` + tune.settings.map(f => `${f.page} / ${f.label}: ${settledValue(f).toFixed(f.decimals)} ${f.unit}`).join('\n');
     try { await navigator.clipboard.writeText(text); announce('Setup copied.'); } catch { announce('Clipboard unavailable. View the settings below instead.', true); }
   });
-  const connectionToggle = $('connection-toggle'), connectionGuide = $('connection-details');
-  function showConnectionGuide(open) {
-    connectionGuide.hidden = !open;
-    connectionToggle.setAttribute('aria-expanded', String(open));
-    (open ? connectionGuide : connectionToggle).focus();
-  }
-  connectionToggle.addEventListener('click', () => showConnectionGuide(connectionGuide.hidden));
-  $('close-connection-setup').addEventListener('click', () => showConnectionGuide(false));
-  $('quit').addEventListener('click', async () => { try { await api('/api/quit', {}); stopped = true; clearTimeout(timer); announce('APEX stopped. Use the launcher to start again.'); for (const el of document.querySelectorAll('button,input,fieldset')) el.disabled = true; } catch (error) { announce(error.message, true); } });
   await refresh(); poll();
 }
 init().catch(error => announce(`Could not open Drive mode: ${error.message}`, true));

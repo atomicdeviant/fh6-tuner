@@ -18,10 +18,9 @@ import threading
 import uuid
 import webbrowser
 
-from .engine import DEFAULT_PROFILE, STYLES, build_tune, driving_feedback, tune_text, validate_profile
+from .engine import DEFAULT_PROFILE, STYLES, build_tune, manual_sheet, driving_feedback, tune_text, validate_profile
 from .telemetry import Telemetry
-from .garage import GarageController
-from .windows_control import ControlError
+from .control_error import ControlError
 from .drive_modes import public_modes, build_recorded_tune
 from .guidance import public_guidance
 from .drift import public_problems
@@ -29,12 +28,15 @@ from .improve import assess_drive
 from .mode_improvements import public_improvements
 from .game_data import reference
 from .studio import StudioStore
-from .studio_launch import StudioLaunch
-from .local_runtime import Endpoint, endpoint_ready, write_endpoint
-from .app_runtime import default_data_dir
+from .local_runtime import DEFAULT_PORT, DEFAULT_UDP_PORT, Endpoint, endpoint_ready, write_endpoint
+from .app_runtime import default_data_dir, invite_beta
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = Path(__file__).resolve().parent / "ui"
+LIVE_ROUTES = ("/api/macro", "/api/recording", "/api/drive-tune", "/api/improve",
+               "/api/garage", "/api/errors", "/api/studio/launch", "/scans")
+MANUAL_INPUTS = ("name", "build_name", "weight_kg", "front_percent", "drivetrain", "compound",
+                 "front_width", "rear_width", "tire_diameter", "redline", "gears")
 
 
 class ProfileStore:
@@ -90,16 +92,19 @@ class CompanionServer(ThreadingHTTPServer):
     allow_reuse_address = False
     allow_reuse_port = False
 
-    def __init__(self, port=8765, udp_port=5300, data_dir=None, *, auto_port=False, instance_id=None):
+    def __init__(self, port=DEFAULT_PORT, udp_port=DEFAULT_UDP_PORT, data_dir=None, *, auto_port=False, instance_id=None):
         self.auto_port = auto_port
         self.instance_id = instance_id or uuid.uuid4().hex
         self.token = secrets.token_urlsafe(32)
         self.operation_lock = threading.RLock()
         self.store = ProfileStore(Path(data_dir or default_data_dir(ROOT)) / "profiles.json")
         self.studio = StudioStore(self.store.path.parent / 'studio' / 'projects.sqlite3')
-        self.studio_launch = StudioLaunch(self.store.path.parent / 'studio' / 'launches')
         self.telemetry = Telemetry(udp_port, evidence_path=self.store.path.parent / 'boost-evidence.json')
-        self.macro = GarageController(self.store.path.parent / "scans", self.telemetry)
+        if not invite_beta():
+            from .garage import GarageController
+            from .studio_launch import StudioLaunch
+            self.studio_launch = StudioLaunch(self.store.path.parent / 'studio' / 'launches')
+            self.macro = GarageController(self.store.path.parent / "scans", self.telemetry)
         super().__init__(("127.0.0.1", port), Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
 
@@ -119,8 +124,9 @@ class CompanionServer(ThreadingHTTPServer):
             super().server_bind()
 
     def server_close(self):
-        self.studio_launch.close()
-        self.macro.close()
+        if not invite_beta():
+            self.studio_launch.close()
+            self.macro.close()
         super().server_close()
 
 
@@ -129,6 +135,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def deny_live_beta_route(self):
+        path = self.path.split('?', 1)[0]
+        if invite_beta() and any(path == route or path.startswith(route + '/') for route in LIVE_ROUTES):
+            self.respond({"error": "Game automation is unavailable in the APEX invite beta."}, 403)
+            return True
+        return False
 
     def respond(self, value, code=200):
         content = json.dumps(value, allow_nan=False).encode("utf-8")
@@ -167,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
             shutil.copyfileobj(archive, self.wfile, length=64 * 1024)
 
     def do_GET(self):
-        if not self.host_allowed():
+        if not self.host_allowed() or self.deny_live_beta_route():
             return
         if self.path.partition('?')[0].rstrip('/') == '/advanced':
             self.send_response(302)
@@ -190,7 +203,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/macro":
             self.respond(self.server.macro.snapshot())
         elif self.path == "/api/config":
-            self.respond({"defaults": DEFAULT_PROFILE, "styles": STYLES, "drive_modes": public_modes(), "drift_problems": public_problems(), "improve_problems": public_improvements(), "guidance": public_guidance()})
+            self.respond({"invite_beta": invite_beta(), "default_udp_port": DEFAULT_UDP_PORT,
+                          "defaults": DEFAULT_PROFILE, "styles": STYLES, "drive_modes": public_modes(), "drift_problems": public_problems(), "improve_problems": public_improvements(), "guidance": public_guidance()})
         elif self.path == '/api/garage' or re.fullmatch(r'/api/garage/entries/[a-f0-9]{32}', self.path):
             try:
                 history = self.server.macro.history
@@ -216,7 +230,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(reference.library())
         elif self.path == "/api/health":
             self.respond({"app": "fh6-tuning-companion", "version": 43,
-                          "instance_id": self.server.instance_id})
+                          "instance_id": self.server.instance_id, "invite_beta": invite_beta(),
+                          "udp_port": self.server.telemetry.port})
         elif self.path == '/guidance/tested-drift':
             self.send_content((Path(__file__).parent.parent / 'docs/forza_drift_autotuner_guidance.md').read_bytes(), 'text/plain; charset=utf-8')
         elif self.path.startswith("/scans/"):
@@ -259,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
                      "/icons/apex-mondwest-192.png": ("icons/apex-mondwest-192.png", "image/png"),
                      "/icons/apex-mondwest-512.png": ("icons/apex-mondwest-512.png", "image/png"),
                      "/drive.js": ("drive.js", "text/javascript; charset=utf-8"),
+                     "/manual.js": ("manual.js", "text/javascript; charset=utf-8"),
                      "/drive.css": ("drive.css", "text/css; charset=utf-8"),
                      "/fonts/VT323-Regular.ttf": ("fonts/VT323-Regular.ttf", "font/ttf"),
                      "/fonts/PPMondwest-Regular.woff2": ("fonts/PPMondwest-Regular.woff2", "font/woff2"),
@@ -281,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("Origin") not in origins
                 or not secrets.compare_digest(self.headers.get("X-Companion-Token", ""), self.server.token)):
             self.respond({"error": "Reload the companion before saving changes."}, 403)
+            return
+        if self.deny_live_beta_route():
             return
         try:
             self.connection.settimeout(5)
@@ -382,6 +400,19 @@ class Handler(BaseHTTPRequestHandler):
                     result["tune_id"] = self.server.macro.register_tune(result, state["generation"], auto_stage=result["can_apply"])
                     self.respond(result)
             elif self.path in ("/api/tune", "/api/profiles"):
+                if invite_beta() and body.get("signature", "manual") != "manual":
+                    self.respond({"error": "Use a confirmed manual profile in the APEX invite beta."}, 403)
+                    return
+                if body.get("signature", "manual") == "manual" and (invite_beta() or body.get("confirmed") is True):
+                    profile = body.get("profile")
+                    if body.get("confirmed") is not True or not isinstance(profile, dict) or not all(key in profile for key in MANUAL_INPUTS):
+                        raise ValueError("Enter and confirm the car, dimensions and installed controls before continuing.")
+                    if self.path == "/api/profiles":
+                        self.respond({"id": self.server.store.save("manual", profile, body.get("id"))})
+                    else:
+                        result = manual_sheet(profile, body.get("style", "road"), body.get("balance", 0), body.get("target_speed"))
+                        self.respond({**result, "text": tune_text(result)})
+                    return
                 # Hold the identity lock through calculation/save. A car swap cannot
                 # attach a profile or evidence to the previously displayed vehicle.
                 with self.server.telemetry.lock:
@@ -446,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
                 folder = self.server.store.path.parent / "exports"
                 folder.mkdir(parents=True, exist_ok=True)
                 target = folder / filename
-                with target.open("x", encoding="utf-8") as handle:
+                with target.open("x", encoding="utf-8", newline="\n") as handle:
                     handle.write(content)
                 self.respond({"path": str(target.resolve()), "url": f"/exports/{filename}", "filename": filename})
             elif self.path == "/api/quit":
@@ -486,8 +517,8 @@ def open_window(url, chrome=False):
 
 def main():
     parser = argparse.ArgumentParser(description="FH6 tuning companion")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--udp-port", type=int, default=5300)
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--udp-port", type=int, default=DEFAULT_UDP_PORT)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--chrome", action="store_true", help="Open Chrome for PWA installation")
     parser.add_argument("--data-dir", type=Path)
@@ -507,7 +538,7 @@ def main():
         # Re-open only a confirmed instance of this app, never an unrelated server.
         try:
             url = f"http://127.0.0.1:{args.port}"
-            if not endpoint_ready(Endpoint(args.port)):
+            if not endpoint_ready(Endpoint(args.port), beta=invite_beta()):
                 raise ValueError('Different app')
             if not args.no_browser:
                 open_window(url, chrome=args.chrome)

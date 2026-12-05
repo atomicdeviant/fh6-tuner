@@ -4,7 +4,7 @@
   let project=M.blank(),history=new M.History(project),selected='',record=null,saved=JSON.stringify(project),saving=false,drag=null;
   const uid=()=>crypto.randomUUID();
   const images=new Map();let converting=false;
-  let launchState={active:false,phase:'idle'},launchSubmitting=false,completedTemplateJob='';
+  let launchState={active:false,phase:'idle'},launchSubmitting=false,completedTemplateJob='',liveStudio=false;
   function renderLaunch(){
     const count=M.drawableCount(project),capacity=Number($('launch-count').value),prepared=$('launch-mode').value==='prepared',busy=launchSubmitting||launchState.active;
     const budget=M.importBudget(count,prepared?capacity:null);
@@ -126,7 +126,7 @@
   function undo(){project=history.undo();render();status('Undo');}function redo(){project=history.redo();render();status('Redo');}
   $('undo').onclick=undo;$('redo').onclick=redo;$('preview').onchange=()=>{draw();status($('preview').checked?'Geometry preview: converted rectangles, quantized color/opacity and canvas bounds.':'Editing canvas');};
   $('download-project').onclick=()=>download(project,'.apex.json');
-  $('export').onclick=()=>{try{download(M.geometry(project),'.forza.json');status('Forza JSON exported. Use a prepared template with at least '+M.geometry(project).shapes.length+' layers.');}catch(e){status(e.message,true);}};
+  $('export').onclick=()=>{try{const geometry=M.geometry(project);download(geometry,'.forza.json');status(liveStudio?'Forza JSON exported. Use a prepared template with at least '+geometry.shapes.length+' layers.':'Geometry JSON exported.');}catch(e){status(e.message,true);}};
   $('open-project').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>4194304)throw Error('Project file exceeds 4 MB.');const p=M.validate(JSON.parse(await f.text()));if(canReplace()){replace(p);saved='';render();status('Project file opened. Save to keep it locally.');}}catch(err){status(err.message,true);}finally{e.target.value='';}};
   function point(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*project.width/r.width,y:(e.clientY-r.top)*project.height/r.height};}
   const contextMenu=$('studio-context-menu');
@@ -155,7 +155,7 @@
   $('launch-upload').onclick=()=>$('upload-artwork').click();
   $('upload-button').onclick=()=>$('upload-artwork').click();
   async function prepareTemplate(only){
-    if(launchSubmitting||launchState.active)return;
+    if(!liveStudio||launchSubmitting||launchState.active)return;
     launchSubmitting=true;renderLaunch();
     try{launchState=await api('/api/studio/launch',{geometry:M.geometry(project),prepare_template:true,prepare_only:only});}
     catch(e){status(e.message,true);}
@@ -163,14 +163,19 @@
   }
   $('prepare-only').onclick=()=>prepareTemplate(true);
   $('launch').onclick=async()=>{
-    if(launchSubmitting||launchState.active||converting)return;
+    if(!liveStudio||launchSubmitting||launchState.active||converting)return;
     if($('launch-mode').value==='empty')return prepareTemplate(false);
     launchSubmitting=true;renderLaunch();
     try{launchState=await api('/api/studio/launch',{geometry:M.geometry(project),template_count:Number($('launch-count').value),template_ready:true});}
     catch(e){launchState={phase:'failed',active:false,message:e.message};}
     finally{launchSubmitting=false;renderLaunch();}
   };
-  $('launch-cancel').onclick=async()=>{try{const result=await api('/api/studio/launch/cancel',{});$('launch-status').textContent=result.message;}catch(e){status(e.message,true);}};
-  pollLaunch();
+  $('launch-cancel').onclick=async()=>{if(!liveStudio)return;try{const result=await api('/api/studio/launch/cancel',{});$('launch-status').textContent=result.message;}catch(e){status(e.message,true);}};
+  api('/api/config').then(config=>{
+    if(config.invite_beta!==false)return;
+    liveStudio=true;
+    $('launch-panel').hidden=false;
+    pollLaunch();
+  }).catch(()=>{});
   render();refresh().then(()=>status('Ready. Start a design or open a saved project.')).catch(()=>{});
 })();

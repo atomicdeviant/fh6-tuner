@@ -16,8 +16,9 @@ import webbrowser
 # Installed shortcuts invoke this file directly; batch launchers use -m.
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from tuning_companion.local_runtime import DEFAULT_PORT, Endpoint, endpoint_ready, launch_lock, read_endpoint
-from tuning_companion.app_runtime import child_command, child_environment, default_data_dir, external_program, frozen
+from tuning_companion.local_runtime import (DEFAULT_PORT, DEFAULT_UDP_PORT, Endpoint, endpoint_health,
+                                           endpoint_ready, launch_lock, read_endpoint)
+from tuning_companion.app_runtime import child_command, child_environment, default_data_dir, external_program, invite_beta
 
 ROOT = Path(__file__).resolve().parent.parent
 URL = Endpoint(DEFAULT_PORT).url
@@ -61,7 +62,7 @@ def find_browser():
     return None
 
 
-def ensure_helper(root, timeout=25, *, port=None, udp_port=5300, data_dir=None):
+def ensure_helper(root, timeout=25, *, port=None, udp_port=None, data_dir=None):
     data_dir = Path(data_dir or default_data_dir(root)).resolve()
     folder = data_dir / 'launcher'
     with launch_lock(folder, timeout=timeout + 5):
@@ -71,11 +72,15 @@ def ensure_helper(root, timeout=25, *, port=None, udp_port=5300, data_dir=None):
 def _ensure_helper(root, folder, data_dir, timeout, port, udp_port):
     ready_file = folder / 'endpoint.json'
     saved = read_endpoint(ready_file)
-    if saved and endpoint_ready(saved):
+    if saved and endpoint_ready(saved, beta=invite_beta()):
+        if udp_port is not None:
+            health = endpoint_health(saved, beta=invite_beta()) or {}
+            if health.get('udp_port') != udp_port:
+                raise ValueError('Quit the running APEX helper before changing its UDP port.')
         return saved
     # Upgrade an already-running legacy helper without interrupting a capture.
     # Only this original install can reuse its legacy fixed-port instance.
-    if (not frozen() and saved is None and root.resolve() == ROOT.resolve()
+    if (not invite_beta() and udp_port in (None, 5300) and saved is None and root.resolve() == ROOT.resolve()
             and data_dir == (ROOT / 'runtime/tuning-companion').resolve()
             and (folder / 'pwa.json').is_file() and helper_ready(legacy_only=True)):
         return Endpoint(DEFAULT_PORT)
@@ -91,14 +96,14 @@ def _ensure_helper(root, folder, data_dir, timeout, port, udp_port):
     with log.open('ab') as output:
         process = subprocess.Popen(
             child_command('server', root) + ['--no-browser', '--auto-port',
-             '--port', str(preferred), '--udp-port', str(udp_port), '--data-dir', str(data_dir),
+             '--port', str(preferred), '--udp-port', str(udp_port or DEFAULT_UDP_PORT), '--data-dir', str(data_dir),
              '--ready-file', str(ready_file), '--instance-id', instance_id],
             cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=output,
             stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW, close_fds=True)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         endpoint = read_endpoint(ready_file)
-        if endpoint and endpoint.instance_id == instance_id and endpoint_ready(endpoint):
+        if endpoint and endpoint.instance_id == instance_id and endpoint_ready(endpoint, beta=invite_beta()):
             return endpoint
         if process.poll() is not None:
             raise RuntimeError(f'APEX could not start. Details are in:\n{log}')
@@ -106,7 +111,7 @@ def _ensure_helper(root, folder, data_dir, timeout, port, udp_port):
     raise RuntimeError(f'APEX did not become ready within {timeout} seconds. Details are in:\n{log}')
 
 
-def launch(root=ROOT, helper_only=False, *, browser_tab=False, port=None, udp_port=5300, data_dir=None):
+def launch(root=ROOT, helper_only=False, *, browser_tab=False, port=None, udp_port=None, data_dir=None):
     endpoint = ensure_helper(root, port=port, udp_port=udp_port, data_dir=data_dir)
     command = None if helper_only else browser_command(root, endpoint.url, browser_tab)
     # This is the visible app the user requested. Only the helper is hidden.
@@ -139,7 +144,7 @@ def main(argv=None):
         parser.add_argument('--helper-only', '--no-browser', action='store_true')
         parser.add_argument('--chrome', action='store_true', help='Open a browser tab for optional PWA installation')
         parser.add_argument('--port', type=int, help='Preferred local port; a free alternative is chosen if needed')
-        parser.add_argument('--udp-port', type=int, default=5300)
+        parser.add_argument('--udp-port', type=int, help=f'FH6 Data Out port (default {DEFAULT_UDP_PORT})')
         parser.add_argument('--data-dir', type=Path)
         parser.add_argument('--uri')
         args = parser.parse_args(argv)
@@ -160,7 +165,7 @@ def main(argv=None):
     except Exception as exc:
         launch_log(ROOT, 'failed\n' + traceback.format_exc(), data_dir)
         message = str(exc)
-        if os.name == 'nt':
+        if os.name == 'nt' and not ('args' in locals() and args.helper_only):
             ctypes.windll.user32.MessageBoxW(None, message, 'APEX could not open', 0x10)
         else:
             print(message, file=sys.stderr)

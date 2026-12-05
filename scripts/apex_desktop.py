@@ -33,16 +33,7 @@ def main():
             raise
         return 0
     if args and args[0] == '--apex-studio-worker':
-        if len(args) != 2:
-            return 2
-        log_stream(Path(args[1]) / 'worker.log')
-        import apex_studio_worker
-        try:
-            apex_studio_worker.main(args[1:])
-        except BaseException:
-            traceback.print_exc()
-            return 1
-        return 0
+        return 2
     if args and args[0] == '--diagnose-package':
         # Offline dependency/resource probe; never discovers or controls a game.
         from tuning_companion.package_check import main as check

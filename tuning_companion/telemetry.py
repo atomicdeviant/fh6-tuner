@@ -18,6 +18,7 @@ import threading
 import time
 from .catalog import car_name
 from .boost_evidence import BoostEvidence
+from .local_runtime import DEFAULT_UDP_PORT
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,7 @@ def parse_packet(data: bytes) -> Frame:
 
 
 class Telemetry:
-    def __init__(self, port=5300, host="127.0.0.1", clock=time.monotonic, evidence_path=None):
+    def __init__(self, port=DEFAULT_UDP_PORT, host="127.0.0.1", clock=time.monotonic, evidence_path=None):
         self.port, self.host, self.clock = port, host, clock
         self.lock = threading.RLock()
         self.latest = None
@@ -167,7 +168,8 @@ class Telemetry:
         except OSError as exc:
             if sock is not None:
                 sock.close()
-            self.error = f"Cannot listen on UDP {self.port}: {exc}. Close other telemetry tools or choose another port."
+            self.error = (f"Cannot listen on UDP {self.port}: {exc}. Close the app using that port or restart "
+                          "APEX with --udp-port followed by a free port. Set FH6 Data Out IP Port to match.")
             return
         self.thread = threading.Thread(target=self._listen, daemon=True)
         self.thread.start()
@@ -242,5 +244,5 @@ class Telemetry:
             return {"status": status, "age": round(age, 1) if age is not None else None,
                     "car": car,
                     "generation": self.generation, "packets": self.packets, "rejected": self.rejected,
-                    "error": self.error or self.packet_error, "udp_port": self.port,
+                    "error": self.error or self.packet_error, "udp_port": self.port, "udp_host": self.host,
                     "summary": summary}
