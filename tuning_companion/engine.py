@@ -234,9 +234,37 @@ def build_tune(raw_profile, style="road", balance=0, target_speed=None, summary=
             "feedback": driving_feedback(summary or {}, style), "label": "Starting tune"}
 
 
+def manual_sheet(profile, style="road", balance=0, target_speed=None):
+    tune = build_tune(profile, style, balance, target_speed)
+    page_names = {"Tire pressure": "Tires", "Springs & ride height": "Springs",
+                  "Anti-roll bars": "Anti-roll Bars"}
+    order = ("Tires", "Gearing", "Alignment", "Anti-roll Bars", "Springs",
+             "Damping", "Aero", "Brakes", "Differential")
+    for section in tune["sections"]:
+        section["title"] = page_names.get(section["title"], section["title"])
+    tune["sections"].sort(key=lambda section: order.index(section["title"]))
+    tune["label"] = "Manual starting tune"
+    tune["can_apply"] = False
+    tune["recommended_units"] = ("FH6 English units: psi, lb/in, in, and lb. "
+                                  "Match the displayed degrees, ratios and percentages.")
+    tune["assumptions"].insert(0, "Based on your confirmed build entries. Compare each suggested value with FH6 and use the nearest available step.")
+    tune["locked"] = [
+        entry.split(":")[0] + ": locked or unconfirmed in this build."
+        for entry in tune["locked"]
+    ]
+    for front, rear, label in (("front_arb", "rear_arb", "Anti-roll Bars"),
+                               ("front_aero", "rear_aero", "Aero")):
+        if tune["profile"][front] != tune["profile"][rear]:
+            axle = "Rear" if tune["profile"][front] else "Front"
+            tune["locked"].append(f"{label} / {axle}: locked or unconfirmed in this build.")
+    return tune
+
+
 def tune_text(tune):
     lines = [f"FH6 / {tune['profile']['name']} / {tune['profile']['build_name']}",
              f"{tune['style_name']} | {tune['label']}", "Enter these settings in the game's tuning menu.", ""]
+    if tune.get("recommended_units"):
+        lines.extend([tune["recommended_units"], ""])
     if tune.get("diagnosis"):
         diagnosis = tune["diagnosis"]
         lines.append("DRIFT DIAGNOSIS" if tune["style"] == "drift" else f"{tune['style_name'].upper()} IMPROVEMENT")
@@ -251,5 +279,6 @@ def tune_text(tune):
         lines.append(section["title"].upper())
         lines += [f"  {row['label']}: {row['value']}" for row in section["rows"]]
         lines.extend([section["reason"], ""])
-    lines.extend(["WARNINGS & ASSUMPTIONS", *tune["warnings"], *tune["assumptions"], "", "LOCKED SETTINGS", *tune["locked"]])
+    lock_heading = "LOCKED OR UNCONFIRMED" if tune.get("recommended_units") else "LOCKED SETTINGS"
+    lines.extend(["WARNINGS & ASSUMPTIONS", *tune["warnings"], *tune["assumptions"], "", lock_heading, *tune["locked"]])
     return "\n".join(lines)

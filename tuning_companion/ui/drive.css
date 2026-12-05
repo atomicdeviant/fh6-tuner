@@ -341,6 +341,21 @@ html:has(#launch-bar:not([hidden])) { scroll-padding-bottom:180px; }
 .drive-app .connection-guide p { font-size:var(--type-small); }
 .drive-app .connection-guide dd { font-weight:400; }
 .drive-app #connection-toggle { font-size:var(--type-small); white-space:nowrap; }
+.drive-app:not([data-edition=source]) :is([data-source-only],#nav-cars,#nav-errors,#apply-speed) { display:none; }
+.status:is(.stale,.demo,.error), #connection-result[data-state=error] { color:var(--warning); }
+.manual-sheet { margin-block:16px; padding:20px; }
+.manual-sheet h2, .manual-sheet h3, .manual-sheet h4 { margin:.3em 0; }
+.manual-sheet fieldset { margin-block:14px; padding:12px; border:1px solid var(--line); }
+.manual-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 185px),1fr)); gap:10px; }
+.manual-fields label { display:grid; gap:4px; }
+.manual-fields input, .manual-fields select { width:100%; min-width:0; }
+.manual-checks, .manual-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-block:12px; }
+.manual-checks label, .manual-confirm { display:flex; align-items:center; gap:6px; }
+.manual-sheet #manual-pages { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 270px),1fr)); gap:12px; }
+#manual-pages section { padding:10px 12px; border:1px solid var(--line); border-radius:var(--radius); }
+#manual-pages dl { display:grid; grid-template-columns:1fr auto; gap:4px 12px; margin:8px 0; }
+#manual-pages dd { margin:0; text-align:right; }
+#manual-pages section p, #manual-notes li { color:var(--muted); font-size:var(--type-small); }
 .wheel-readings table { font:20px var(--mono); }
 .wheel-readings caption { font:22px var(--mono); }
 .wheel-readings th,.wheel-readings .helper,.extra-telemetry dt { font-size:18px; }

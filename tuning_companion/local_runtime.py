@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 DEFAULT_PORT = 8765
+DEFAULT_UDP_PORT = 5301
 APP_ID = 'fh6-tuning-companion'
 
 
@@ -58,22 +59,28 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def endpoint_ready(endpoint, *, legacy_only=False):
+def endpoint_health(endpoint, *, legacy_only=False, beta=None):
     """Never follow a conflicting app's redirect or trust arbitrary saved URLs."""
     if type(endpoint.port) is not int or not 1 <= endpoint.port <= 65535:
-        return False
+        return None
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(
                 endpoint.url + '/api/health', timeout=1) as response:
             data = json.loads(response.read(4096))
-        return (isinstance(data, dict) and data.get('app') == APP_ID
+        if (isinstance(data, dict) and data.get('app') == APP_ID
                 and (not legacy_only or data.get('version') == 42)
-                and (not endpoint.instance_id or data.get('instance_id') == endpoint.instance_id))
+                and (not endpoint.instance_id or data.get('instance_id') == endpoint.instance_id)
+                and (beta is None or data.get('invite_beta', False) is beta)):
+            return data
     except HTTPError as exc:
         exc.close()
-        return False
+        return None
     except (URLError, HTTPException, OSError, ValueError, UnicodeError):
-        return False
+        return None
+
+
+def endpoint_ready(endpoint, *, legacy_only=False, beta=None):
+    return endpoint_health(endpoint, legacy_only=legacy_only, beta=beta) is not None
 
 
 @contextmanager

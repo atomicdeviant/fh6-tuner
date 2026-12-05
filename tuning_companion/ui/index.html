@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="/icons/apex-mondwest-192.png">
   <script src="/pwa.js" defer></script>
   <link rel="preload" href="/fonts/VT323-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/drive.css"><script src="/drive.js" defer></script>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/drive.css"><script src="/manual.js" defer></script><script src="/drive.js" defer></script>
 </head>
 <body class="drive-app">
   <main class="drive-shell">
@@ -24,13 +24,15 @@
       </div>
       <dl class="connection-values">
         <div><dt>Data Out</dt><dd>On</dd></div>
-        <div><dt>Data Out IP Address</dt><dd>127.0.0.1</dd></div>
-        <div><dt>Data Out IP Port</dt><dd id="udp-port">5300</dd></div>
+        <div><dt>Data Out IP Address</dt><dd id="udp-host">127.0.0.1</dd></div>
+        <div><dt>Data Out IP Port</dt><dd id="udp-port">Checking…</dd></div>
       </dl>
       <p><strong>Drive to connect.</strong> Leave the menus and drive for a few seconds. APEX should show <strong>Connected to FH6</strong>.</p>
+      <p id="connection-result" role="status">Checking the APEX receiver.</p>
       <details class="connection-help">
         <summary>Still waiting for FH6?</summary>
-        <p>Keep APEX open, check that the IP address and port match, and close any tool using the same port. Forza sends telemetry while you drive.</p>
+        <p>If a previous setup used port 5300, change it in FH6 to the port shown above. If the port is occupied, quit the other receiver or restart APEX with <code>--udp-port PORT</code> and match that port in FH6.</p>
+        <p>Keep APEX open and drive for a few seconds after checking the address and port.</p>
         <p><a href="https://support.forza.net/hc/en-us/articles/51744149102611-Forza-Horizon-6-Data-Out-Documentation" target="_blank" rel="noreferrer">Forza Data Out documentation ↗</a></p>
       </details>
     </section>
@@ -40,7 +42,6 @@
         <div class="car-heading"><h1 id="car-name">Waiting for your car</h1></div>
         <div class="dash-status">
           <span id="connection" class="status waiting">Connecting</span>
-          <span id="dashboard-demo-label" class="status" hidden>Demo telemetry</span>
           <button id="connection-toggle" class="quiet" aria-expanded="false" aria-controls="connection-details">Connection setup</button>
           <details id="dashboard-options" class="dashboard-options">
             <summary id="dashboard-options-toggle" aria-label="Dashboard options" aria-controls="dashboard-menu" title="Dashboard options"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="10" cy="16" r="1.5"/></svg></summary>
@@ -84,7 +85,40 @@
         <dl id="extra-telemetry" class="extra-telemetry"></dl>
       </div>
     </section>
-    <div class="drive-grid">
+    <section id="manual-sheet" class="panel manual-sheet" aria-labelledby="manual-title" hidden>
+      <h2 id="manual-title">Manual tune sheet</h2>
+      <p class="helper">Enter the values for your current build, then copy or download a starting tune to enter in FH6. Works with Data Out off.</p>
+      <form id="manual-profile">
+        <div class="manual-actions"><label>Saved build <select id="manual-saved"><option value="">New build</option></select></label></div>
+        <fieldset>
+          <legend>Car and build</legend>
+          <div id="manual-car-fields" class="manual-fields"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Installed adjustments</legend>
+          <p class="helper">Check only controls you can adjust in Custom Tuning.</p>
+          <div id="manual-part-fields" class="manual-fields"></div>
+          <div id="manual-checks" class="manual-checks"></div>
+          <details><summary>Optional gear, spring and downforce measurements</summary><div id="manual-limits" class="manual-fields"></div></details>
+        </fieldset>
+        <div class="manual-actions">
+          <label for="manual-style">Driving mode <select id="manual-style"></select></label>
+          <label class="manual-confirm"><input id="manual-confirm" type="checkbox" required> I confirmed these details and adjustable controls for this build.</label>
+        </div>
+        <div class="manual-actions">
+          <button id="manual-generate" class="primary" type="submit" disabled>Generate tune sheet</button>
+          <button id="manual-save" class="quiet" type="button" disabled>Save build</button>
+        </div>
+      </form>
+      <p id="manual-status" role="status"></p>
+      <div id="manual-output" hidden>
+        <div class="manual-actions"><h3 id="manual-sheet-title"></h3><button id="manual-copy" type="button">Copy</button><button id="manual-download" type="button">Download text</button></div>
+        <p id="manual-units" class="helper"></p>
+        <div id="manual-pages"></div>
+        <div id="manual-notes"></div>
+      </div>
+    </section>
+    <div class="drive-grid" data-source-only>
       <aside class="panel action-panel" aria-label="Record your build">
         <h2>Setup</h2>
         <p id="setup-car" class="setup-car">Waiting for your car</p>

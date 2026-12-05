@@ -8,11 +8,15 @@ datas = [(str(p), str(p.parent.relative_to(assets))) for p in assets.rglob('*')
          if p.is_file() and p.name not in ('Apex.ico', 'version.txt')]
 a = Analysis(
     [str(root / 'scripts/apex_desktop.py')],
-    pathex=[str(root), str(root / 'src')],
+    pathex=[str(root)],
     binaries=[], datas=datas,
-    hiddenimports=['PIL.ImageDraw'],
+    hiddenimports=[],
     hookspath=[], hooksconfig={}, runtime_hooks=[],
-    excludes=['tkinter', 'numpy', 'cv2', 'pytest'],
+    excludes=['tkinter', 'numpy', 'cv2', 'pytest', 'PIL', 'psutil',
+              'apex_studio_worker', 'tuning_companion.studio_launch',
+              'tuning_companion.garage', 'tuning_companion.macro',
+              'tuning_companion.build_capture', 'tuning_companion.ocr',
+              'tuning_companion.upgrade_reader', 'tuning_companion.windows_control'],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

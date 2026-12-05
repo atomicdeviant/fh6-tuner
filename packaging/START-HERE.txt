@@ -1,37 +1,40 @@
-APEX for Windows
+APEX Invite Beta for Windows 11 x64
 
 1. Right-click the downloaded ZIP and choose Extract All.
 2. Open the extracted APEX folder.
 3. Double-click Apex.exe. Keep the _internal folder beside it.
 
-Python is included. You do not need to install Python, run commands, install
-a Chrome app, or run APEX as administrator. Windows 10/11 x64 is required.
+Python is included. A separate installation and administrator rights are
+unnecessary.
 APEX opens a Chrome or Edge app window, or your default browser.
 
 For live FH6 telemetry, enable Data Out in the game and set:
 IP address: 127.0.0.1
-UDP port: 5300
-Tuning capture uses Windows English OCR. If Windows reports it is missing,
-add English OCR in Settings > Time & language > Language options.
+UDP port: 5301 by default. Match the actual port shown in Connection setup.
+Update FH6 if a previous setup used port 5300.
 
-Your data is saved at %LOCALAPPDATA%\APEX. Updating or moving this app folder
-keeps your saved cars, recorded settings, tuning history, and Studio projects.
+Use the manual tune sheet in Drive and edit or export artwork in Studio with
+FH6 closed. Automatic game capture, input and live Studio import are disabled.
+
+Your data is saved at %LOCALAPPDATA%\APEX Invite Beta. Updating or moving this
+app folder keeps your manual profiles, exports, and Studio projects.
 Do not delete that data folder unless you intend to remove those records.
 Browser-only preferences can differ when the local web address changes.
 
 Always open Apex.exe to start or reconnect. It automatically handles busy
 ports and opens the correct address. Closing the browser window leaves the
 local helper available. To exit fully, open the dashboard's three-dot menu
-and choose Quit APEX, after any recording or Studio operation finishes.
+and choose Quit APEX.
 Nothing is installed as a service or added to Windows startup.
 
 To update: choose Quit APEX, extract the new ZIP into a new
 folder, and run its Apex.exe. Keep the old folder until you verify the update.
-Do not copy your %LOCALAPPDATA%\APEX folder into a ZIP you share with others.
+Keep your local data separate from any copy of the application ZIP.
 
-Troubleshooting logs: %LOCALAPPDATA%\APEX\launcher
+Troubleshooting logs: %LOCALAPPDATA%\APEX Invite Beta\launcher
 This package is unsigned. Windows may display a publisher/reputation prompt.
 Verify where the download came from and its supplied SHA-256 checksum.
+See TESTER-GUIDE.md for the full tester workflow.
 
 This portable edition uses the open-source VT323 font and a checkered-flag
 icon. Original APEX code is available under the MIT License. The APEX name and

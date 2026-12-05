@@ -16,7 +16,7 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 
 
 def flag_grid():
@@ -88,8 +88,7 @@ def stage_assets(folder, version):
     png = flag_png(256)
     (folder / 'Apex.ico').write_bytes(struct.pack('<HHH', 0, 1, 1)
         + struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(png), 22) + png)
-    for relative in ('tuning_companion/windows_ocr.ps1',
-                     'docs/forza_drift_autotuner_guidance.md', 'docs/tuning-reference-library.md'):
+    for relative in ('docs/forza_drift_autotuner_guidance.md', 'docs/tuning-reference-library.md'):
         target = folder / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, target)
@@ -120,7 +119,7 @@ def copy_notices(bundle):
     shutil.copy2(ROOT / 'tuning_companion/ui/fonts/OFL.txt', notices / 'VT323-OFL.txt')
     shutil.copy2(ROOT / 'tuning_companion/data/LICENSE-fh6-tel.txt', notices / 'car-data-MIT.txt')
     shutil.copy2(Path(sys.base_prefix) / 'LICENSE.txt', notices / 'Python-LICENSE.txt')
-    for name in ('psutil', 'pillow', 'pyinstaller'):
+    for name in ('pyinstaller',):
         distribution = importlib.metadata.distribution(name)
         for entry in distribution.files or []:
             if any(part.lower().startswith(('license', 'copying')) for part in entry.parts):
@@ -150,17 +149,18 @@ def main(argv=None):
                    env={**os.environ, 'APEX_BUILD_ASSETS': str(assets)})
     bundle = work / 'dist/APEX'
     shutil.copy2(ROOT / 'packaging/START-HERE.txt', bundle / 'START-HERE.txt')
+    shutil.copy2(ROOT / 'docs/apex-invite-beta-tester.md', bundle / 'TESTER-GUIDE.md')
     copy_notices(bundle)
-    metadata = {'name': 'APEX', 'version': args.version, 'architecture': 'windows-x64',
+    metadata = {'name': 'APEX Invite Beta', 'version': args.version, 'architecture': 'windows-x64',
                 'python': sys.version, 'built_at': stamp,
                 'dependencies': {name: importlib.metadata.version(name)
-                                 for name in ('pyinstaller', 'pyinstaller-hooks-contrib', 'psutil', 'pillow')},
+                                 for name in ('pyinstaller', 'pyinstaller-hooks-contrib')},
                 'files': {str(p.relative_to(bundle)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in sorted(bundle.rglob('*')) if p.is_file()}}
     (bundle / 'build-info.json').write_text(json.dumps(metadata, indent=2), encoding='utf-8')
     output = ROOT / 'dist'
     output.mkdir(exist_ok=True)
-    archive = output / f'APEX-{args.version}-windows-x64.zip'
+    archive = output / f'APEX-Invite-Beta-{args.version}-windows-x64.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as package:
         for path in sorted(bundle.rglob('*')):
             if path.is_file():
