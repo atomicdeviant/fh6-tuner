@@ -274,7 +274,7 @@ class WindowsOCR:
             recovered=[]
             for target in (50,60,32):
                 raw=self.read(path,region=region(box),scale=target/text_height)
-                result['ocr_crops'].append({'purpose':'car header gap','bounds':list(box),
+                result.setdefault('ocr_crops', []).append({'purpose':'car header gap','bounds':list(box),
                     'transform':raw['transform'],'lines':raw['lines']})
                 candidates=[w for line in raw['lines'] for w in line['words']
                             if a+1<w['x']+w['w']/2<b-1
